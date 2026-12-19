@@ -3,6 +3,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { userService } from '@/services/api';
+import {
+  WORKSPACES,
+  clearPendingWorkspaceChoice,
+  markPendingWorkspaceChoice,
+  readPreferredWorkspace,
+  writeActiveWorkspace,
+} from '@/lib/workspaces';
 
 interface AuthContextType {
   user: any | null;
@@ -35,6 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Failed to fetch user', error);
       localStorage.removeItem('token');
       localStorage.removeItem('email');
+      clearPendingWorkspaceChoice();
       setUser(null);
     } finally {
       setLoading(false);
@@ -46,16 +54,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshUser]);
 
   const login = async (token: string, email: string) => {
+    const preferredWorkspace = readPreferredWorkspace();
+    if (!preferredWorkspace) {
+      markPendingWorkspaceChoice();
+    }
     setLoading(true);
     localStorage.setItem('token', token);
     localStorage.setItem('email', email);
     await refreshUser();
-    router.push('/dashboard');
+    if (preferredWorkspace) {
+      writeActiveWorkspace(preferredWorkspace);
+      router.push(WORKSPACES[preferredWorkspace].home);
+    } else {
+      router.push('/dashboard');
+    }
   };
 
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('email');
+    clearPendingWorkspaceChoice();
     setUser(null);
     router.push('/login');
   };

@@ -9,18 +9,23 @@ services:
       - "8080:8080"
     env_file:
       - .env
+    environment:
+      - ALLOWED_ORIGINS=http://localhost:8386
 
   # 2. Frontend Service (Next.js)
   frontend:
     build:
       context: ./finflow-frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_ENABLE_WEALTH: ${NEXT_PUBLIC_ENABLE_WEALTH:-true}
     container_name: finflow_frontend
     ports:
-      - "3000:3000"
+      - "8386:3000"
     env_file:
       - .env
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8080
+      - NEXT_PUBLIC_ENABLE_WEALTH=${NEXT_PUBLIC_ENABLE_WEALTH:-true}
     depends_on:
       - backend

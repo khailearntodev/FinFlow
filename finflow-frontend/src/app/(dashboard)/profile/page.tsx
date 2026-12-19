@@ -22,6 +22,7 @@ import {
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { buildVietQrImageUrl } from '@/lib/vietqr';
+import { WorkspacePreferenceSection } from '@/components/WorkspacePreferenceSection';
 
 const VIETNAM_BANKS = [
   { code: 'MB', name: 'MB Bank (Quân Đội)' },
@@ -583,6 +584,8 @@ export default function ProfilePage() {
               </div>
             </form>
           </section>
+
+          <WorkspacePreferenceSection />
         </div>
       </div>
     </motion.div>

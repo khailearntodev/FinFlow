@@ -81,6 +81,19 @@ export const auditService = {
   },
 };
 
+export const wealthService = {
+  getOverview: () => api.get('/wealth/overview'),
+  listAssets: (params?: { type?: string; includeArchived?: boolean }) =>
+    api.get('/wealth/assets', { params }),
+  createAsset: (data: any) => api.post('/wealth/assets', data),
+  updateAsset: (id: string, data: any) => api.put(`/wealth/assets/${id}`, data),
+  deleteAsset: (id: string, permanent = false) =>
+    api.delete(`/wealth/assets/${id}`, { params: { permanent } }),
+  restoreAsset: (id: string) => api.post(`/wealth/assets/${id}/restore`),
+  recordTransaction: (id: string, data: any) => api.post(`/wealth/assets/${id}/transactions`, data),
+  getTransactions: (id: string) => api.get(`/wealth/assets/${id}/transactions`),
+};
+
 export const getErrorMessage = (error: any) => {
   if (error.response?.data) {
     const data = error.response.data;
