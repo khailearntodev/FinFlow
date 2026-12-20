@@ -11,6 +11,7 @@ import com.finflow.core.wealth.dto.WealthOverviewResponse;
 import com.finflow.core.wealth.enums.AssetType;
 import com.finflow.core.wealth.service.WealthAssetService;
 import com.finflow.core.wealth.service.WealthAuthResolver;
+import com.finflow.core.wealth.service.WealthExportService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,8 @@ class WealthAssetControllerTest {
     private WealthAuthResolver authResolver;
     @Mock
     private WealthAssetService assetService;
+    @Mock
+    private WealthExportService exportService;
 
     @InjectMocks
     private WealthAssetController controller;

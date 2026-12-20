@@ -5,6 +5,7 @@ import com.finflow.core.family.domain.User;
 import com.finflow.core.wealth.domain.AssetTransaction;
 import com.finflow.core.wealth.domain.NetWorthSnapshot;
 import com.finflow.core.wealth.domain.PersonalAsset;
+import com.finflow.core.wealth.domain.PersonalLiability;
 import com.finflow.core.wealth.dto.AssetRequest;
 import com.finflow.core.wealth.dto.AssetResponse;
 import com.finflow.core.wealth.dto.AssetTransactionRequest;
@@ -16,6 +17,7 @@ import com.finflow.core.wealth.enums.AssetType;
 import com.finflow.core.wealth.repository.AssetTransactionRepository;
 import com.finflow.core.wealth.repository.NetWorthSnapshotRepository;
 import com.finflow.core.wealth.repository.PersonalAssetRepository;
+import com.finflow.core.wealth.repository.PersonalLiabilityRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,7 @@ public class WealthAssetService {
     private final PersonalAssetRepository assetRepository;
     private final AssetTransactionRepository transactionRepository;
     private final NetWorthSnapshotRepository snapshotRepository;
+    private final PersonalLiabilityRepository liabilityRepository;
 
     LocalDate today() {
         return LocalDate.now(VIETNAM_ZONE);
@@ -128,6 +131,9 @@ public class WealthAssetService {
         }
 
         BigDecimal amount = money(request.getAmount());
+        BigDecimal quantityDelta = request.getQuantityDelta() != null
+                ? request.getQuantityDelta().setScale(4, RoundingMode.HALF_UP)
+                : null;
         LocalDate date = resolveTransactionDate(request.getTransactionDate());
         BigDecimal value = asset.getCurrentValue();
         BigDecimal delta;
@@ -135,8 +141,18 @@ public class WealthAssetService {
         switch (type) {
             case DEPOSIT -> {
                 requirePositive(amount);
+                BigDecimal nextValue = value.add(amount);
                 asset.setCostBasis(asset.getCostBasis().add(amount));
-                asset.setCurrentValue(value.add(amount));
+                asset.setCurrentValue(nextValue);
+                if (quantityDelta != null && quantityDelta.signum() > 0) {
+                    BigDecimal nextQty = (asset.getQuantity() != null ? asset.getQuantity() : BigDecimal.ZERO)
+                            .add(quantityDelta)
+                            .setScale(4, RoundingMode.HALF_UP);
+                    asset.setQuantity(nextQty);
+                    if (asset.getUnitPrice() != null && nextQty.signum() > 0) {
+                        asset.setUnitPrice(nextValue.divide(nextQty, 4, RoundingMode.HALF_UP));
+                    }
+                }
                 delta = amount;
             }
             case WITHDRAW -> {
@@ -145,11 +161,25 @@ public class WealthAssetService {
                     throw new WealthException("Rút nhiều hơn số đang có á, kiểm tra lại số tiền giúp mình nha!");
                 }
                 BigDecimal remainingValue = value.subtract(amount);
+                BigDecimal currentQty = asset.getQuantity() != null ? asset.getQuantity() : BigDecimal.ZERO;
+                if (remainingValue.signum() > 0 && quantityDelta != null && quantityDelta.signum() > 0
+                        && quantityDelta.compareTo(currentQty) > 0) {
+                    throw new WealthException("Số lượng rút lớn hơn số lượng đang có ròi nha!");
+                }
                 BigDecimal remainingCost = remainingValue.signum() == 0
                         ? BigDecimal.ZERO.setScale(2)
                         : asset.getCostBasis().multiply(remainingValue).divide(value, 2, RoundingMode.HALF_UP);
                 asset.setCostBasis(remainingCost);
                 asset.setCurrentValue(remainingValue);
+                if (remainingValue.signum() == 0) {
+                    asset.setQuantity(BigDecimal.ZERO.setScale(4));
+                } else if (quantityDelta != null && quantityDelta.signum() > 0) {
+                    BigDecimal nextQty = currentQty.subtract(quantityDelta).setScale(4, RoundingMode.HALF_UP);
+                    asset.setQuantity(nextQty);
+                    if (asset.getUnitPrice() != null && nextQty.signum() > 0) {
+                        asset.setUnitPrice(remainingValue.divide(nextQty, 4, RoundingMode.HALF_UP));
+                    }
+                }
                 delta = amount.negate();
             }
             case REVALUE -> {
@@ -158,6 +188,9 @@ public class WealthAssetService {
                     throw new WealthException("Giá trị mới trùng giá trị hiện tại ròi, hong cần cập nhật nha!");
                 }
                 asset.setCurrentValue(amount);
+                if (asset.getUnitPrice() != null && asset.getQuantity() != null && asset.getQuantity().signum() > 0) {
+                    asset.setUnitPrice(amount.divide(asset.getQuantity(), 4, RoundingMode.HALF_UP));
+                }
             }
             case INTEREST -> {
                 requirePositive(amount);
@@ -201,8 +234,14 @@ public class WealthAssetService {
         BigDecimal totalAssets = sum(assets, PersonalAsset::getCurrentValue);
         BigDecimal totalCost = sum(assets, PersonalAsset::getCostBasis);
         BigDecimal profitLoss = totalAssets.subtract(totalCost);
-        BigDecimal totalLiabilities = BigDecimal.ZERO.setScale(2);
+        BigDecimal totalLiabilities = sumLiabilities(user.getId());
         BigDecimal netWorth = totalAssets.subtract(totalLiabilities);
+        BigDecimal debtToAssetRatio = percentOf(totalLiabilities, totalAssets);
+        BigDecimal liquidAssets = assets.stream()
+                .filter(a -> a.getLiquidityLevel() == com.finflow.core.wealth.enums.LiquidityLevel.HIGH)
+                .map(PersonalAsset::getCurrentValue)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
 
         Map<AssetType, List<PersonalAsset>> byType = new EnumMap<>(AssetType.class);
         Map<AssetAllocationGroup, List<PersonalAsset>> byGroup = new EnumMap<>(AssetAllocationGroup.class);
@@ -232,6 +271,8 @@ public class WealthAssetService {
                 .profitLossPercent(percentOf(profitLoss, totalCost))
                 .totalLiabilities(totalLiabilities)
                 .netWorth(netWorth)
+                .debtToAssetRatio(debtToAssetRatio)
+                .liquidAssets(liquidAssets)
                 .assetCount(assets.size())
                 .byType(buildSlices(byType, totalAssets))
                 .byGroup(buildSlices(byGroup, totalAssets))
@@ -276,7 +317,9 @@ public class WealthAssetService {
     private void applyRequest(PersonalAsset asset, AssetRequest request, BigDecimal fallbackCost) {
         BigDecimal value = money(request.getCurrentValue());
         BigDecimal cost;
-        if (request.getCostBasis() != null) {
+        if (request.getAssetType() == AssetType.CASH) {
+            cost = value;
+        } else if (request.getCostBasis() != null) {
             cost = money(request.getCostBasis());
         } else {
             cost = fallbackCost != null ? fallbackCost : value;
@@ -285,10 +328,14 @@ public class WealthAssetService {
         asset.setName(request.getName().trim());
         asset.setAssetType(request.getAssetType());
         asset.setInstitution(trimToNull(request.getInstitution()));
+        asset.setSymbol(normalizeSymbol(request.getSymbol()));
         asset.setQuantity(request.getQuantity() != null
                 ? request.getQuantity().setScale(4, RoundingMode.HALF_UP)
                 : BigDecimal.ONE.setScale(4));
         asset.setUnit(trimToNull(request.getUnit()));
+        asset.setUnitPrice(request.getUnitPrice() != null
+                ? request.getUnitPrice().setScale(4, RoundingMode.HALF_UP)
+                : null);
         asset.setCurrentValue(value);
         asset.setCostBasis(cost);
         asset.setAnnualInterestRate(rate(request.getAnnualInterestRate()));
@@ -328,7 +375,7 @@ public class WealthAssetService {
     }
 
     /** Ghi/cập nhật mốc tài sản ròng của tháng hiện tại (giờ Việt Nam). */
-    void refreshSnapshot(UUID userId) {
+    public void refreshSnapshot(UUID userId) {
         List<PersonalAsset> active = assetRepository.findByUserIdAndArchivedFalse(userId);
         LocalDate today = today();
 
@@ -336,7 +383,10 @@ public class WealthAssetService {
                 .findByUserIdAndSnapshotYearAndSnapshotMonth(userId, today.getYear(), today.getMonthValue())
                 .orElse(null);
 
-        if (snapshot == null && active.isEmpty()) {
+        BigDecimal totalAssets = sum(active, PersonalAsset::getCurrentValue);
+        BigDecimal totalLiabilities = sumLiabilities(userId);
+
+        if (snapshot == null && active.isEmpty() && totalLiabilities.signum() == 0) {
             return;
         }
         if (snapshot == null) {
@@ -347,13 +397,26 @@ public class WealthAssetService {
                     .build();
         }
 
-        BigDecimal totalAssets = sum(active, PersonalAsset::getCurrentValue);
-        BigDecimal totalLiabilities = BigDecimal.ZERO.setScale(2);
         snapshot.setTotalAssets(totalAssets);
         snapshot.setTotalLiabilities(totalLiabilities);
         snapshot.setNetWorth(totalAssets.subtract(totalLiabilities));
         snapshot.setBreakdownJson(buildBreakdownJson(active));
         snapshotRepository.save(snapshot);
+    }
+
+    private BigDecimal sumLiabilities(UUID userId) {
+        if (liabilityRepository == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        List<PersonalLiability> liabilities = liabilityRepository.findByUserIdOrderByRemainingBalanceDesc(userId);
+        if (liabilities == null || liabilities.isEmpty()) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return liabilities.stream()
+                .map(PersonalLiability::getRemainingBalance)
+                .filter(b -> b != null && b.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private String buildBreakdownJson(List<PersonalAsset> assets) {
@@ -440,8 +503,11 @@ public class WealthAssetService {
                 .assetType(asset.getAssetType())
                 .allocationGroup(asset.getAssetType().getAllocationGroup())
                 .institution(asset.getInstitution())
+                .symbol(asset.getSymbol())
                 .quantity(asset.getQuantity())
                 .unit(asset.getUnit())
+                .unitPrice(asset.getUnitPrice())
+                .priceUpdatedAt(asset.getPriceUpdatedAt())
                 .costBasis(asset.getCostBasis())
                 .currentValue(asset.getCurrentValue())
                 .profitLoss(profitLoss)
@@ -496,5 +562,10 @@ public class WealthAssetService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String normalizeSymbol(String value) {
+        String trimmed = trimToNull(value);
+        return trimmed == null ? null : trimmed.toUpperCase();
     }
 }

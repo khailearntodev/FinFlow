@@ -7,10 +7,15 @@ import {
   PiggyBank,
   Landmark,
   Wallet,
+  Compass,
+  ShieldCheck,
+  TrendingUp,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 
 export type WorkspaceId = 'family' | 'wealth';
+export type StartDestination = 'overview' | WorkspaceId;
 
 export interface WorkspaceMenuItem {
   name: string;
@@ -27,6 +32,14 @@ export interface WorkspaceConfig {
   prefixes: string[];
   icon: LucideIcon;
   menu: WorkspaceMenuItem[];
+}
+
+export interface StartDestinationConfig {
+  id: StartDestination;
+  name: string;
+  description: string;
+  home: string;
+  icon: LucideIcon;
 }
 
 export const WORKSPACES: Record<WorkspaceId, WorkspaceConfig> = {
@@ -57,11 +70,38 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceConfig> = {
     menu: [
       { name: 'Tổng quan tài sản', icon: LayoutDashboard, href: '/wealth' },
       { name: 'Danh mục tài sản', icon: Landmark, href: '/wealth/assets' },
+      { name: 'Khẩu vị & Linh vật', icon: ShieldCheck, href: '/wealth/risk-profile' },
+      { name: 'Dự phóng tăng trưởng', icon: TrendingUp, href: '/wealth/forecast' },
+      { name: 'Mục tiêu & Cố vấn', icon: Target, href: '/wealth/advisor' },
     ],
   },
 };
 
 export const WORKSPACE_LIST: WorkspaceConfig[] = [WORKSPACES.family, WORKSPACES.wealth];
+
+export const START_DESTINATIONS: StartDestinationConfig[] = [
+  {
+    id: 'overview',
+    name: 'Tổng quan hệ thống',
+    description: 'Xem bức tranh tổng thể hợp nhất cả Chi tiêu gia đình lẫn Tài sản cá nhân trên một màn hình.',
+    home: '/overview',
+    icon: Compass,
+  },
+  {
+    id: 'family',
+    name: WORKSPACES.family.name,
+    description: WORKSPACES.family.description,
+    home: WORKSPACES.family.home,
+    icon: WORKSPACES.family.icon,
+  },
+  {
+    id: 'wealth',
+    name: WORKSPACES.wealth.name,
+    description: WORKSPACES.wealth.description,
+    home: WORKSPACES.wealth.home,
+    icon: WORKSPACES.wealth.icon,
+  },
+];
 
 export const ACTIVE_WORKSPACE_KEY = 'finflow_active_workspace';
 export const PREFERRED_WORKSPACE_KEY = 'finflow_preferred_workspace';
@@ -69,13 +109,22 @@ export const PENDING_CHOICE_KEY = 'finflow_pending_workspace_choice';
 
 export const WEALTH_ENABLED = process.env.NEXT_PUBLIC_ENABLE_WEALTH === 'true';
 
-export function isWorkspaceEnabled(id: WorkspaceId): boolean {
+export function isWorkspaceEnabled(id: StartDestination): boolean {
   if (id === 'wealth') return WEALTH_ENABLED;
   return true;
 }
 
 export function isWorkspaceId(value: unknown): value is WorkspaceId {
   return value === 'family' || value === 'wealth';
+}
+
+export function isStartDestination(value: unknown): value is StartDestination {
+  return value === 'overview' || isWorkspaceId(value);
+}
+
+export function resolveDestinationHome(dest: StartDestination): string {
+  if (dest === 'overview') return '/overview';
+  return WORKSPACES[dest].home;
 }
 
 export function resolveWorkspaceFromPath(pathname: string): WorkspaceId | null {
@@ -106,7 +155,7 @@ function safeSet(storage: 'local' | 'session', key: string, value: string | null
       target.setItem(key, value);
     }
   } catch {
-    // Bỏ qua lỗi truy cập storage (chế độ riêng tư, bị chặn…)
+    // Bỏ qua lỗi truy cập storage
   }
 }
 
@@ -119,12 +168,12 @@ export function writeActiveWorkspace(id: WorkspaceId) {
   safeSet('local', ACTIVE_WORKSPACE_KEY, id);
 }
 
-export function readPreferredWorkspace(): WorkspaceId | null {
+export function readPreferredWorkspace(): StartDestination | null {
   const stored = safeGet('local', PREFERRED_WORKSPACE_KEY);
-  return isWorkspaceId(stored) && isWorkspaceEnabled(stored) ? stored : null;
+  return isStartDestination(stored) && isWorkspaceEnabled(stored) ? stored : null;
 }
 
-export function writePreferredWorkspace(id: WorkspaceId | null) {
+export function writePreferredWorkspace(id: StartDestination | null) {
   safeSet('local', PREFERRED_WORKSPACE_KEY, id);
 }
 

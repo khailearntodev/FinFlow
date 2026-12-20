@@ -15,6 +15,8 @@ public class WealthOverviewResponse {
     private BigDecimal profitLossPercent;
     private BigDecimal totalLiabilities;
     private BigDecimal netWorth;
+    private BigDecimal debtToAssetRatio;
+    private BigDecimal liquidAssets;
     private int assetCount;
     private List<AllocationSlice> byType;
     private List<AllocationSlice> byGroup;

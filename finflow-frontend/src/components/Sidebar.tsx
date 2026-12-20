@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { LogOut, Menu, X, Lock } from 'lucide-react';
+import { LogOut, Menu, X, Lock, Compass } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
@@ -57,7 +57,7 @@ export const Sidebar = () => {
     <>
       {/* Mobile Header Bar */}
       <div className="lg:hidden fixed top-0 inset-x-0 z-[310] h-16 bg-surface border-b border-rule px-4 flex items-center justify-between">
-        <Link href={currentWorkspace.home} onClick={() => setIsOpen(false)} className="flex items-center shrink-0">
+        <Link href="/overview" onClick={() => setIsOpen(false)} className="flex items-center shrink-0">
           <Logo className="h-9 w-[132px]" />
         </Link>
         <button
@@ -95,9 +95,27 @@ export const Sidebar = () => {
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="px-5 py-5 border-b border-rule space-y-3.5">
-          <Link href={currentWorkspace.home} className="block" onClick={() => setIsOpen(false)}>
+        <div className="px-5 py-5 border-b border-rule space-y-3">
+          <Link href="/overview" className="block" onClick={() => setIsOpen(false)}>
             <Logo />
+          </Link>
+
+          <Link
+            href="/overview"
+            onClick={() => setIsOpen(false)}
+            aria-current={pathname === '/overview' ? 'page' : undefined}
+            className={cn(
+              'flex min-h-[40px] items-center gap-2.5 rounded-input px-3 text-sm font-semibold transition-colors',
+              pathname === '/overview'
+                ? 'bg-accent text-accent-ink'
+                : 'bg-surface/80 border border-rule text-ink hover:bg-surface'
+            )}
+          >
+            <Compass
+              className={cn('h-4 w-4 shrink-0', pathname === '/overview' ? 'text-accent-ink' : 'text-accent')}
+              aria-hidden="true"
+            />
+            <span className="truncate">Tổng quan hệ thống</span>
           </Link>
 
           {/* Workspace Switcher */}

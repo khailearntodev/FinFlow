@@ -25,6 +25,10 @@ public class AssetTransactionRequest {
     @DecimalMin(value = "0", message = "Số tiền không được âm nha!")
     private BigDecimal amount;
 
+    /** Tùy chọn: số lượng mua thêm (DEPOSIT) hoặc bán bớt (WITHDRAW) cho tài sản có số lượng. */
+    @DecimalMin(value = "0", message = "Số lượng thay đổi không được âm nha!")
+    private BigDecimal quantityDelta;
+
     private LocalDate transactionDate;
 
     @Size(max = 500, message = "Ghi chú tối đa 500 ký tự nha!")

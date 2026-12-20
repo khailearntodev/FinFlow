@@ -81,6 +81,10 @@ export const auditService = {
   },
 };
 
+export const overviewService = {
+  getSummary: () => api.get('/overview/summary'),
+};
+
 export const wealthService = {
   getOverview: () => api.get('/wealth/overview'),
   listAssets: (params?: { type?: string; includeArchived?: boolean }) =>
@@ -92,6 +96,51 @@ export const wealthService = {
   restoreAsset: (id: string) => api.post(`/wealth/assets/${id}/restore`),
   recordTransaction: (id: string, data: any) => api.post(`/wealth/assets/${id}/transactions`, data),
   getTransactions: (id: string) => api.get(`/wealth/assets/${id}/transactions`),
+  pin: {
+    getStatus: () => api.get('/wealth/pin/status'),
+    setup: (data: { pin: string; autoLockMinutes?: number }) => api.post('/wealth/pin/setup', data),
+    verify: (data: { pin: string }) => api.post('/wealth/pin/verify', data),
+    change: (data: { oldPin: string; newPin: string }) => api.put('/wealth/pin/change', data),
+    reset: (data: { accountPassword: string; newPin?: string | null }) => api.post('/wealth/pin/reset', data),
+  },
+  riskProfile: {
+    get: () => api.get('/wealth/risk-profile'),
+    save: (data: any) => api.put('/wealth/risk-profile', data),
+    rebalancePlan: (newCash: number) => api.post('/wealth/risk-profile/rebalance-plan', { newCash }),
+  },
+  projection: {
+    calculate: (data: any) => api.post('/wealth/projection', data),
+  },
+  goals: {
+    list: () => api.get('/wealth/goals'),
+    create: (data: any) => api.post('/wealth/goals', data),
+    update: (id: string, data: any) => api.put(`/wealth/goals/${id}`, data),
+    delete: (id: string) => api.delete(`/wealth/goals/${id}`),
+  },
+  reminders: {
+    list: () => api.get('/wealth/reminders'),
+    create: (data: any) => api.post('/wealth/reminders', data),
+    update: (id: string, data: any) => api.put(`/wealth/reminders/${id}`, data),
+    delete: (id: string) => api.delete(`/wealth/reminders/${id}`),
+    sendTest: (id: string) => api.post(`/wealth/reminders/${id}/test-email`),
+  },
+  liabilities: {
+    list: () => api.get('/wealth/liabilities'),
+    create: (data: any) => api.post('/wealth/liabilities', data),
+    update: (id: string, data: any) => api.put(`/wealth/liabilities/${id}`, data),
+    pay: (id: string, amount: number) => api.post(`/wealth/liabilities/${id}/pay`, { amount }),
+    delete: (id: string) => api.delete(`/wealth/liabilities/${id}`),
+  },
+  advisor: {
+    getOverview: () => api.get('/wealth/advisor'),
+    analyze: () => api.post('/wealth/advisor/analyze'),
+  },
+  market: {
+    getQuote: (assetType: 'CRYPTO' | 'STOCK', symbol: string) =>
+      api.get('/wealth/market/quote', { params: { assetType, symbol } }),
+    syncPrices: () => api.post('/wealth/market/sync-prices'),
+  },
+  exportExcel: () => api.get('/wealth/export-excel', { responseType: 'blob' }),
 };
 
 export const getErrorMessage = (error: any) => {

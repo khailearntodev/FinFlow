@@ -33,8 +33,11 @@ export interface WealthAsset {
   assetType: AssetType;
   allocationGroup: AllocationGroup;
   institution: string | null;
+  symbol: string | null;
   quantity: number;
   unit: string | null;
+  unitPrice: number | null;
+  priceUpdatedAt: string | null;
   costBasis: number;
   currentValue: number;
   profitLoss: number;
@@ -92,16 +95,52 @@ export interface WealthOverview {
   upcomingMaturities?: WealthAsset[];
 }
 
+export interface MarketQuote {
+  symbol: string;
+  assetType: AssetType;
+  unitPriceVnd: number;
+  rawPrice: number;
+  rawCurrency: string;
+  exchangeRateUsed: number;
+  source: string;
+  fetchedAt: string;
+}
+
+export interface MarketSyncResult {
+  updatedCount: number;
+  unchangedCount: number;
+  failedCount: number;
+  syncedAt: string;
+  items: Array<{
+    assetId: string;
+    name: string;
+    symbol: string;
+    assetType: AssetType;
+    status: 'UPDATED' | 'UNCHANGED' | 'FAILED';
+    previousValue: number;
+    newValue: number;
+    unitPriceVnd: number | null;
+    source: string | null;
+    message: string;
+  }>;
+}
+
 export interface AssetTypeMeta {
   label: string;
   hint: string;
   icon: LucideIcon;
   /** Lớp nền theo token Dose, dùng cho biểu đồ và chấm màu. */
   swatch: string;
+  usesCostBasis: boolean;
   usesQuantity: boolean;
+  usesUnitPricing: boolean;
+  marketSource: 'OKX' | 'DNSE' | null;
+  symbolPlaceholder: string;
   usesInterest: boolean;
   usesExpectedReturn: boolean;
   unitSuggestion: string;
+  namePlaceholder: string;
+  institutionPlaceholder: string;
 }
 
 export const ASSET_TYPE_META: Record<AssetType, AssetTypeMeta> = {
@@ -110,90 +149,144 @@ export const ASSET_TYPE_META: Record<AssetType, AssetTypeMeta> = {
     hint: 'Tiền trong ví, tài khoản thanh toán, ví điện tử.',
     icon: Banknote,
     swatch: 'bg-accent',
+    usesCostBasis: false,
     usesQuantity: false,
+    usesUnitPricing: false,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: false,
     usesExpectedReturn: false,
     unitSuggestion: 'VND',
+    namePlaceholder: 'VD: Tài khoản thanh toán MB, Ví tiền mặt',
+    institutionPlaceholder: 'VD: MB Bank, MoMo, Tiền mặt tại nhà',
   },
   SAVINGS: {
     label: 'Tiết kiệm ngân hàng',
-    hint: 'Sổ tiết kiệm có kỳ hạn hoặc không kỳ hạn.',
+    hint: 'Sổ tiết kiệm có kỳ hạn hoặc không kỳ hạn. Tự tính lãi dự kiến theo kỳ hạn.',
     icon: PiggyBank,
     swatch: 'bg-accent-deep',
+    usesCostBasis: true,
     usesQuantity: false,
+    usesUnitPricing: false,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: true,
     usesExpectedReturn: false,
     unitSuggestion: 'VND',
+    namePlaceholder: 'VD: Sổ tiết kiệm MB 12 tháng',
+    institutionPlaceholder: 'VD: MB Bank, Vietcombank, Techcombank',
   },
   GOLD: {
     label: 'Vàng',
-    hint: 'Vàng miếng, vàng nhẫn, vàng trang sức.',
+    hint: 'Vàng miếng, vàng nhẫn. Nhập số lượng và đơn giá để tự tính tổng giá trị.',
     icon: Coins,
     swatch: 'bg-warning',
+    usesCostBasis: true,
     usesQuantity: true,
+    usesUnitPricing: true,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: 'chỉ',
+    namePlaceholder: 'VD: Vàng nhẫn 9999, Vàng miếng SJC',
+    institutionPlaceholder: 'VD: SJC, PNJ, Bảo Tín Minh Châu',
   },
   BOND: {
     label: 'Trái phiếu',
-    hint: 'Trái phiếu doanh nghiệp hoặc chính phủ.',
+    hint: 'Trái phiếu doanh nghiệp hoặc chính phủ. Tự tính lãi dự kiến theo kỳ hạn.',
     icon: FileText,
     swatch: 'bg-info',
-    usesQuantity: true,
+    usesCostBasis: true,
+    usesQuantity: false,
+    usesUnitPricing: false,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: true,
     usesExpectedReturn: false,
-    unitSuggestion: 'trái phiếu',
+    unitSuggestion: 'VND',
+    namePlaceholder: 'VD: Trái phiếu doanh nghiệp kỳ hạn 24T',
+    institutionPlaceholder: 'VD: TCBS, SSI, VNDirect',
   },
   STOCK: {
     label: 'Cổ phiếu',
-    hint: 'Cổ phiếu niêm yết hoặc chưa niêm yết.',
+    hint: 'Cổ phiếu Việt Nam hỗ trợ lấy giá tự động từ DNSE OpenAPI (chỉ đọc).',
     icon: LineChart,
     swatch: 'bg-ink-2',
+    usesCostBasis: true,
     usesQuantity: true,
+    usesUnitPricing: true,
+    marketSource: 'DNSE',
+    symbolPlaceholder: 'VD: FPT, VCB, HPG',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: 'cổ phiếu',
+    namePlaceholder: 'VD: Cổ phiếu FPT, Danh mục VN30',
+    institutionPlaceholder: 'VD: DNSE, SSI, VPS, TCBS',
   },
   MUTUAL_FUND: {
     label: 'Chứng chỉ quỹ',
-    hint: 'Quỹ mở, quỹ ETF.',
+    hint: 'Quỹ mở, quỹ ETF. Nhập số lượng CCQ và NAV hiện tại để tự tính giá trị.',
     icon: Layers,
     swatch: 'bg-success',
+    usesCostBasis: true,
     usesQuantity: true,
+    usesUnitPricing: true,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: 'CCQ',
+    namePlaceholder: 'VD: Quỹ mở DCDS, ETF E1VFVN30',
+    institutionPlaceholder: 'VD: Fmarket, Dragon Capital, VinaCapital',
   },
   REAL_ESTATE: {
     label: 'Bất động sản',
     hint: 'Nhà, đất, căn hộ cho thuê hoặc để ở.',
     icon: Building2,
     swatch: 'bg-ink',
+    usesCostBasis: true,
     usesQuantity: true,
+    usesUnitPricing: false,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: 'm²',
+    namePlaceholder: 'VD: Căn hộ 2PN Quận 9, Đất nền',
+    institutionPlaceholder: 'VD: TP.HCM, Hà Nội, Bình Dương',
   },
   CRYPTO: {
     label: 'Tiền mã hóa',
-    hint: 'Bitcoin, Ethereum và các loại tiền mã hóa khác.',
+    hint: 'Hỗ trợ lấy giá thị trường trực tiếp từ OKX (chỉ đọc) quy đổi sang VND.',
     icon: Bitcoin,
     swatch: 'bg-warning-ink',
+    usesCostBasis: true,
     usesQuantity: true,
+    usesUnitPricing: true,
+    marketSource: 'OKX',
+    symbolPlaceholder: 'VD: BTC, ETH, SOL',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: 'coin',
+    namePlaceholder: 'VD: Bitcoin (BTC), Ethereum (ETH)',
+    institutionPlaceholder: 'VD: OKX, Binance, Ví lạnh Ledger',
   },
   OTHER: {
     label: 'Khác',
     hint: 'Những tài sản không thuộc các nhóm trên.',
     icon: CircleDashed,
     swatch: 'bg-muted',
+    usesCostBasis: true,
     usesQuantity: false,
+    usesUnitPricing: false,
+    marketSource: null,
+    symbolPlaceholder: '',
     usesInterest: false,
     usesExpectedReturn: true,
     unitSuggestion: '',
+    namePlaceholder: 'VD: Bảo hiểm tích lũy, Góp vốn kinh doanh',
+    institutionPlaceholder: 'VD: Tên tổ chức hoặc nơi quản lý',
   },
 };
 

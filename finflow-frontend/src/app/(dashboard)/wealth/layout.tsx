@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { WEALTH_ENABLED } from '@/lib/workspaces';
+import { WealthPinGate } from '@/components/wealth/WealthPinGate';
 
 export default function WealthLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -15,5 +16,5 @@ export default function WealthLayout({ children }: { children: React.ReactNode }
 
   if (!WEALTH_ENABLED) return null;
 
-  return <>{children}</>;
+  return <WealthPinGate>{children}</WealthPinGate>;
 }

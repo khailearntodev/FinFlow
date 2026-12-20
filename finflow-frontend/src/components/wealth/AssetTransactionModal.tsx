@@ -7,8 +7,9 @@ import { Loader2, X } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { usePrivacy } from '@/contexts/PrivacyContext';
 import { getErrorMessage, wealthService } from '@/services/api';
-import { cn } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
 import {
+  ASSET_TYPE_META,
   formatWealthCurrency,
   type AssetTransactionType,
   type WealthAsset,
@@ -56,11 +57,15 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
   const { isHidden } = usePrivacy();
   const [type, setType] = useState<ActionType>('DEPOSIT');
   const [amount, setAmount] = useState('');
+  const [quantityDelta, setQuantityDelta] = useState('');
   const [date, setDate] = useState(localToday());
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
   const action = ACTIONS.find((item) => item.type === type) ?? ACTIONS[0];
+  const meta = ASSET_TYPE_META[asset.assetType];
+  const supportsQuantityDelta = meta.usesUnitPricing && (type === 'DEPOSIT' || type === 'WITHDRAW');
+  const unitLabel = asset.unit || meta.unitSuggestion || 'đơn vị';
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -70,13 +75,24 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [saving, onClose]);
 
+  const handleQuantityDeltaChange = (raw: string) => {
+    setQuantityDelta(raw);
+    const parsedQty = Number(raw);
+    const unitPrice = asset.unitPrice ?? (asset.quantity > 0 ? asset.currentValue / asset.quantity : null);
+    if (raw.trim() !== '' && Number.isFinite(parsedQty) && parsedQty > 0 && unitPrice && unitPrice > 0) {
+      setAmount(String(Math.round(parsedQty * unitPrice)));
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
     try {
+      const parsedQty = quantityDelta.trim() === '' ? null : Number(quantityDelta);
       await wealthService.recordTransaction(asset.id, {
         type,
         amount: Number(amount),
+        quantityDelta: supportsQuantityDelta && parsedQty !== null && Number.isFinite(parsedQty) ? parsedQty : null,
         transactionDate: date || null,
         note: note.trim() || null,
       });
@@ -90,6 +106,11 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
   };
 
   if (typeof document === 'undefined') return null;
+
+  const parsedAmount = Number(amount);
+  const amountPreview = amount.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount > 0
+    ? formatCurrency(parsedAmount)
+    : null;
 
   return createPortal(
     <motion.div
@@ -121,6 +142,9 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
             <p className="truncate text-xs text-muted">
               {asset.name} · hiện có{' '}
               <span className="font-outlier num">{formatWealthCurrency(asset.currentValue, isHidden)}</span>
+              {meta.usesUnitPricing && asset.quantity > 0 && (
+                <span> ({asset.quantity} {unitLabel})</span>
+              )}
             </p>
           </div>
           <button
@@ -145,7 +169,10 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setType(item.type)}
+                    onClick={() => {
+                      setType(item.type);
+                      setQuantityDelta('');
+                    }}
                     className={cn(
                       'min-h-[44px] rounded-input border px-3 text-sm font-medium transition-colors',
                       selected
@@ -159,6 +186,27 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
               })}
             </div>
             <p className="text-xs text-muted">{action.hint}</p>
+
+            {supportsQuantityDelta && (
+              <div>
+                <label htmlFor="tx-qty-delta" className="mb-1.5 block text-sm font-medium text-ink-2">
+                  {type === 'DEPOSIT'
+                    ? `Số lượng mua thêm (${unitLabel}, tùy chọn)`
+                    : `Số lượng bán bớt (${unitLabel}, tùy chọn)`}
+                </label>
+                <input
+                  id="tx-qty-delta"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  value={quantityDelta}
+                  onChange={(event) => handleQuantityDeltaChange(event.target.value)}
+                  placeholder={`Hiện đang có ${asset.quantity} ${unitLabel}`}
+                  className="ff-input font-outlier num placeholder:font-body"
+                />
+              </div>
+            )}
 
             <div>
               <label htmlFor="tx-amount" className="mb-1.5 block text-sm font-medium text-ink-2">
@@ -176,6 +224,9 @@ export function AssetTransactionModal({ asset, onClose, onSaved }: AssetTransact
                 placeholder="VD: 2000000"
                 className="ff-input font-outlier num placeholder:font-body"
               />
+              {amountPreview && (
+                <p className="mt-1 text-xs text-accent font-medium num">{amountPreview}</p>
+              )}
             </div>
 
             <div>

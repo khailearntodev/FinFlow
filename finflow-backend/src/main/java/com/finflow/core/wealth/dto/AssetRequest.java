@@ -30,11 +30,17 @@ public class AssetRequest {
     @Size(max = 100, message = "Nơi lưu giữ tối đa 100 ký tự nha!")
     private String institution;
 
+    @Size(max = 20, message = "Mã tài sản tối đa 20 ký tự nha!")
+    private String symbol;
+
     @DecimalMin(value = "0", message = "Số lượng không được âm nha!")
     private BigDecimal quantity;
 
     @Size(max = 20, message = "Đơn vị tối đa 20 ký tự nha!")
     private String unit;
+
+    @DecimalMin(value = "0", message = "Đơn giá không được âm nha!")
+    private BigDecimal unitPrice;
 
     @DecimalMin(value = "0", message = "Giá vốn không được âm nha!")
     private BigDecimal costBasis;

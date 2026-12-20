@@ -4,15 +4,15 @@ import { useEffect, useState } from 'react';
 import { Compass } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import {
-  WORKSPACE_LIST,
+  START_DESTINATIONS,
   isWorkspaceEnabled,
   readPreferredWorkspace,
   writePreferredWorkspace,
-  type WorkspaceId,
+  type StartDestination,
 } from '@/lib/workspaces';
 import { cn } from '@/lib/utils';
 
-type Choice = WorkspaceId | 'ASK';
+type Choice = StartDestination | 'ASK';
 
 export function WorkspacePreferenceSection() {
   const { showToast } = useToast();
@@ -35,7 +35,7 @@ export function WorkspacePreferenceSection() {
 
   const options: { value: Choice; label: string; description: string; disabled?: boolean }[] = [
     { value: 'ASK', label: 'Hỏi mỗi lần đăng nhập', description: 'Hiện hộp thoại để bạn chọn không gian làm việc.' },
-    ...WORKSPACE_LIST.map((workspace) => {
+    ...START_DESTINATIONS.map((workspace) => {
       const enabled = isWorkspaceEnabled(workspace.id);
       return {
         value: workspace.id as Choice,

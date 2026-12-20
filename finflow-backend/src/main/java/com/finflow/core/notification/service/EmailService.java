@@ -55,11 +55,16 @@ public class EmailService {
      * Trả về URL deep-link tới màn hình Thanh toán nếu FRONTEND_URL được cấu hình.
      */
     public String buildSettlementLink(int month, int year) {
+        return buildAppLink("/settlement?month=" + month + "&year=" + year);
+    }
+
+    public String buildAppLink(String path) {
         if (frontendUrl == null || frontendUrl.isBlank()) {
             return null;
         }
         String base = frontendUrl.trim().replaceAll("/+$", "");
-        return base + "/settlement?month=" + month + "&year=" + year;
+        String normalizedPath = path.startsWith("/") ? path : "/" + path;
+        return base + normalizedPath;
     }
 
     /**

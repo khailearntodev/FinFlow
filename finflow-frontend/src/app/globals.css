@@ -27,6 +27,11 @@
     border: var(--rule-hair) solid var(--color-ink-band-rule);
   }
 
+  .ff-ink-panel ::selection {
+    background: color-mix(in oklab, var(--color-accent) 60%, transparent);
+    color: var(--color-paper);
+  }
+
   .ff-btn-primary {
     display: inline-flex;
     align-items: center;

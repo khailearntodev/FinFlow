@@ -4,12 +4,14 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useRouter } from 'next/navigation';
 import { userService } from '@/services/api';
 import {
-  WORKSPACES,
   clearPendingWorkspaceChoice,
+  isWorkspaceId,
   markPendingWorkspaceChoice,
   readPreferredWorkspace,
+  resolveDestinationHome,
   writeActiveWorkspace,
 } from '@/lib/workspaces';
+import { lockWealthSession } from '@/lib/wealthPin';
 
 interface AuthContextType {
   user: any | null;
@@ -63,10 +65,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('email', email);
     await refreshUser();
     if (preferredWorkspace) {
-      writeActiveWorkspace(preferredWorkspace);
-      router.push(WORKSPACES[preferredWorkspace].home);
+      if (isWorkspaceId(preferredWorkspace)) {
+        writeActiveWorkspace(preferredWorkspace);
+      }
+      router.push(resolveDestinationHome(preferredWorkspace));
     } else {
-      router.push('/dashboard');
+      router.push('/overview');
     }
   };
 
@@ -74,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('token');
     localStorage.removeItem('email');
     clearPendingWorkspaceChoice();
+    lockWealthSession();
     setUser(null);
     router.push('/login');
   };

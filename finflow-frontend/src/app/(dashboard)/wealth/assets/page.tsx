@@ -13,6 +13,8 @@ import {
   Trash2,
   PiggyBank,
   AlertTriangle,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { usePrivacy } from '@/contexts/PrivacyContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -27,12 +29,14 @@ import {
   formatWealthCurrency,
   toNumber,
   type AssetType,
+  type MarketSyncResult,
   type WealthAsset,
 } from '@/lib/wealth';
 import { PrivacyToggleButton } from '@/components/wealth/PrivacyToggleButton';
 import { AssetFormModal } from '@/components/wealth/AssetFormModal';
 import { AssetTransactionModal } from '@/components/wealth/AssetTransactionModal';
 import { AssetHistoryModal } from '@/components/wealth/AssetHistoryModal';
+import { LiabilitiesSection } from '@/components/wealth/LiabilitiesSection';
 import { ConfirmModal } from '@/components/ConfirmModal';
 
 type FilterType = 'ALL' | AssetType;
@@ -46,6 +50,7 @@ export default function WealthAssetsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
+  const [activeTab, setActiveTab] = useState<'assets' | 'liabilities'>('assets');
   const [searchQuery, setSearchQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
@@ -55,6 +60,68 @@ export default function WealthAssetsPage() {
   const [historyAsset, setHistoryAsset] = useState<WealthAsset | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ asset: WealthAsset; permanent: boolean } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [syncingPrices, setSyncingPrices] = useState(false);
+
+  const hasSyncableAssets = useMemo(
+    () =>
+      assets.some(
+        (asset) =>
+          !asset.archived &&
+          (asset.assetType === 'CRYPTO' || asset.assetType === 'STOCK') &&
+          Boolean(asset.symbol) &&
+          toNumber(asset.quantity) > 0
+      ),
+    [assets]
+  );
+
+  const handleSyncPrices = async () => {
+    setSyncingPrices(true);
+    try {
+      const response = await wealthService.market.syncPrices();
+      const result: MarketSyncResult = response.data;
+      await loadAssets();
+      if (result.updatedCount > 0) {
+        showToast(
+          `Đã cập nhật ${result.updatedCount} tài sản theo giá thị trường${
+            result.failedCount > 0 ? ` (${result.failedCount} mã lỗi)` : ''
+          }!`,
+          'success'
+        );
+      } else if (result.failedCount > 0) {
+        showToast(`Không thể đồng bộ ${result.failedCount} mã tài sản, bạn thử lại sau nha!`, 'error');
+      } else {
+        showToast('Giá thị trường hiện tại chưa thay đổi so với danh mục.', 'info');
+      }
+    } catch (err: any) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setSyncingPrices(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      const response = await wealthService.exportExcel();
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `FinFlow_TaiSanCaNhan_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('Đã xuất báo cáo Excel 3 sheet thành công!', 'success');
+    } catch (err: any) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const loadAssets = useCallback(async () => {
     try {
@@ -82,8 +149,9 @@ export default function WealthAssetsPage() {
       if (!keyword) return true;
       const nameMatch = asset.name.toLowerCase().includes(keyword);
       const instMatch = (asset.institution ?? '').toLowerCase().includes(keyword);
+      const symbolMatch = (asset.symbol ?? '').toLowerCase().includes(keyword);
       const typeMatch = ASSET_TYPE_META[asset.assetType].label.toLowerCase().includes(keyword);
-      return nameMatch || instMatch || typeMatch;
+      return nameMatch || instMatch || symbolMatch || typeMatch;
     });
   }, [assets, selectedType, searchQuery]);
 
@@ -148,6 +216,32 @@ export default function WealthAssetsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <PrivacyToggleButton />
+          {hasSyncableAssets && (
+            <button
+              type="button"
+              disabled={syncingPrices}
+              onClick={handleSyncPrices}
+              className="ff-btn-secondary"
+            >
+              <RefreshCw
+                className={cn(
+                  'h-4 w-4',
+                  syncingPrices && 'animate-spin motion-reduce:animate-none'
+                )}
+                aria-hidden="true"
+              />
+              <span>{syncingPrices ? 'Đang đồng bộ…' : 'Đồng bộ giá'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={exporting || assets.length === 0}
+            onClick={handleExportExcel}
+            className="ff-btn-secondary"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>{exporting ? 'Đang xuất…' : 'Xuất Excel'}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -162,6 +256,42 @@ export default function WealthAssetsPage() {
         </div>
       </header>
 
+      {/* Assets vs Liabilities Tab Switcher */}
+      <div className="flex flex-wrap gap-2 border-b border-rule pb-3" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'assets'}
+          onClick={() => setActiveTab('assets')}
+          className={cn(
+            'min-h-[40px] rounded-input px-4 text-sm font-semibold transition-colors',
+            activeTab === 'assets'
+              ? 'bg-accent text-accent-ink'
+              : 'bg-paper-2 text-ink-2 hover:bg-paper-3'
+          )}
+        >
+          Tài sản của tôi ({assets.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'liabilities'}
+          onClick={() => setActiveTab('liabilities')}
+          className={cn(
+            'min-h-[40px] rounded-input px-4 text-sm font-semibold transition-colors',
+            activeTab === 'liabilities'
+              ? 'bg-accent text-accent-ink'
+              : 'bg-paper-2 text-ink-2 hover:bg-paper-3'
+          )}
+        >
+          Khoản nợ cá nhân
+        </button>
+      </div>
+
+      {activeTab === 'liabilities' ? (
+        <LiabilitiesSection />
+      ) : (
+      <>
       {/* Filter & Search Bar */}
       <section className="ff-surface p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -313,6 +443,11 @@ export default function WealthAssetsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="truncate font-display text-base font-bold text-ink">{asset.name}</h2>
+                        {asset.symbol && (
+                          <span className="rounded-pill bg-accent-soft px-2.5 py-0.5 font-outlier text-xs font-semibold text-accent">
+                            {asset.symbol}
+                          </span>
+                        )}
                         <span className="rounded-pill bg-paper-2 px-2.5 py-0.5 text-xs font-medium text-ink-2">
                           {meta.label}
                         </span>
@@ -441,6 +576,8 @@ export default function WealthAssetsPage() {
             );
           })}
         </div>
+      )}
+      </>
       )}
 
       <AnimatePresence>

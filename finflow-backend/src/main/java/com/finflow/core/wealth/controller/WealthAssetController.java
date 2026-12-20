@@ -9,9 +9,12 @@ import com.finflow.core.wealth.dto.WealthOverviewResponse;
 import com.finflow.core.wealth.enums.AssetType;
 import com.finflow.core.wealth.service.WealthAssetService;
 import com.finflow.core.wealth.service.WealthAuthResolver;
+import com.finflow.core.wealth.service.WealthExportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +36,21 @@ import java.util.UUID;
 public class WealthAssetController {
     private final WealthAuthResolver authResolver;
     private final WealthAssetService assetService;
+    private final WealthExportService exportService;
+
+    @GetMapping("/export-excel")
+    public ResponseEntity<byte[]> exportExcel(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        User user = authResolver.resolve(authorization);
+        byte[] content = exportService.exportPortfolioExcel(user);
+        String filename = "FinFlow_TaiSanCaNhan_" + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + ".xlsx";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDisposition(ContentDisposition.attachment().filename(filename).build());
+        return ResponseEntity.ok().headers(headers).body(content);
+    }
 
     @GetMapping("/overview")
     public ResponseEntity<WealthOverviewResponse> getOverview(

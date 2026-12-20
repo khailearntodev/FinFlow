@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Plus, PiggyBank, AlertTriangle } from 'lucide-react';
+import { ArrowUpRight, Plus, PiggyBank, AlertTriangle, Lock } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePrivacy } from '@/contexts/PrivacyContext';
 import { getErrorMessage, wealthService } from '@/services/api';
 import { cn } from '@/lib/utils';
+import { lockWealthSession } from '@/lib/wealthPin';
 import {
   ASSET_TYPE_META,
   describeMaturity,
@@ -21,6 +22,7 @@ import { PrivacyToggleButton } from '@/components/wealth/PrivacyToggleButton';
 import { AllocationChart } from '@/components/wealth/AllocationChart';
 import { NetWorthHistoryChart } from '@/components/wealth/NetWorthHistoryChart';
 import { AssetFormModal } from '@/components/wealth/AssetFormModal';
+import { MascotAvatar, type MascotType } from '@/components/wealth/MascotAvatar';
 
 export default function WealthOverviewPage() {
   const { user } = useAuth();
@@ -29,11 +31,25 @@ export default function WealthOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [hasPin, setHasPin] = useState(false);
+  const [mascot, setMascot] = useState<{ type: MascotType; name: string; label: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const response = await wealthService.getOverview();
-      setOverview(response.data);
+      const [overviewRes, pinRes, riskRes] = await Promise.all([
+        wealthService.getOverview(),
+        wealthService.pin.getStatus().catch(() => ({ data: { hasPin: false } })),
+        wealthService.riskProfile.get().catch(() => ({ data: null })),
+      ]);
+      setOverview(overviewRes.data);
+      setHasPin(Boolean(pinRes.data?.hasPin));
+      if (riskRes.data?.configured && riskRes.data?.mascotType) {
+        setMascot({
+          type: riskRes.data.mascotType,
+          name: riskRes.data.mascotName,
+          label: riskRes.data.profileLabel,
+        });
+      }
       setError(null);
     } catch (err: any) {
       setError(getErrorMessage(err));
@@ -116,6 +132,16 @@ export default function WealthOverviewPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {hasPin && (
+            <button
+              type="button"
+              onClick={() => lockWealthSession()}
+              className="ff-btn-secondary"
+            >
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span>Khóa ngay</span>
+            </button>
+          )}
           <PrivacyToggleButton />
           <button type="button" onClick={() => setShowForm(true)} className="ff-btn-primary">
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -141,15 +167,45 @@ export default function WealthOverviewPage() {
       ) : (
         <>
           <section className="ff-ink-panel p-6 sm:p-8" aria-label="Tổng quan tài sản ròng">
-            <p className="text-sm text-ink-band-muted">Tổng tài sản ròng</p>
-            <p className="mt-2 break-words font-outlier num text-3xl font-medium text-paper sm:text-4xl">
-              {formatWealthCurrency(netWorth, isHidden)}
-            </p>
-            <dl className="mt-6 grid grid-cols-1 gap-5 border-t border-ink-band-rule pt-5 sm:grid-cols-3">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <dt className="text-xs text-ink-band-muted">Tổng vốn gốc</dt>
+                <p className="text-sm text-ink-band-muted">Tổng tài sản ròng</p>
+                <p className="mt-2 break-words font-outlier num text-3xl font-medium text-paper sm:text-4xl">
+                  {formatWealthCurrency(netWorth, isHidden)}
+                </p>
+              </div>
+              {mascot ? (
+                <Link
+                  href="/wealth/risk-profile"
+                  className="inline-flex items-center gap-3 rounded-input bg-ink-band-2 px-3.5 py-2.5 transition-colors hover:bg-accent/30"
+                >
+                  <MascotAvatar type={mascot.type} size="sm" />
+                  <span className="text-left">
+                    <span className="block text-xs font-semibold text-paper">{mascot.name}</span>
+                    <span className="block text-[11px] text-ink-band-muted">{mascot.label}</span>
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  href="/wealth/risk-profile"
+                  className="inline-flex items-center gap-1.5 rounded-pill bg-ink-band-2 px-3.5 py-2 text-xs font-semibold text-accent-soft hover:bg-accent hover:text-accent-ink"
+                >
+                  <span>Khám phá linh vật khẩu vị</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+            <dl className="mt-6 grid grid-cols-1 gap-5 border-t border-ink-band-rule pt-5 sm:grid-cols-4">
+              <div>
+                <dt className="text-xs text-ink-band-muted">Tổng tài sản</dt>
                 <dd className="mt-1 font-outlier num text-base font-medium text-paper">
-                  {formatWealthCurrency(toNumber(overview.totalCostBasis), isHidden)}
+                  {formatWealthCurrency(toNumber(overview.totalAssets), isHidden)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-ink-band-muted">Tổng khoản nợ</dt>
+                <dd className="mt-1 font-outlier num text-base font-medium text-error-soft">
+                  {formatWealthCurrency(toNumber(overview.totalLiabilities), isHidden)}
                 </dd>
               </div>
               <div>

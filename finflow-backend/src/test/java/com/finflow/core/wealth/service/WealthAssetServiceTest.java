@@ -15,6 +15,7 @@ import com.finflow.core.wealth.enums.LiquidityLevel;
 import com.finflow.core.wealth.repository.AssetTransactionRepository;
 import com.finflow.core.wealth.repository.NetWorthSnapshotRepository;
 import com.finflow.core.wealth.repository.PersonalAssetRepository;
+import com.finflow.core.wealth.repository.PersonalLiabilityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,8 @@ class WealthAssetServiceTest {
     private AssetTransactionRepository transactionRepository;
     @Mock
     private NetWorthSnapshotRepository snapshotRepository;
+    @Mock
+    private PersonalLiabilityRepository liabilityRepository;
 
     @InjectMocks
     private WealthAssetService service;
@@ -463,5 +466,65 @@ class WealthAssetServiceTest {
         assertThat(overview.getUpcomingMaturities())
                 .extracting(AssetResponse::getName)
                 .containsExactly("Sổ nhỏ sắp đáo hạn");
+    }
+
+    @Test
+    @DisplayName("updateAsset on CASH keeps costBasis synced with currentValue (no fake P&L)")
+    void updateAsset_cashAlwaysKeepsCostBasisEqualToCurrentValue() {
+        AssetResponse created = service.createAsset(owner, request("Ví tiền mặt", AssetType.CASH, "10000000", null));
+        AssetResponse updated = service.updateAsset(owner, created.getId(), request("Ví tiền mặt", AssetType.CASH, "15000000", null));
+
+        assertThat(updated.getCurrentValue()).isEqualByComparingTo("15000000");
+        assertThat(updated.getCostBasis()).isEqualByComparingTo("15000000");
+        assertThat(updated.getProfitLoss()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("recordTransaction DEPOSIT/WITHDRAW updates quantity and unitPrice, and full withdraw zeroes quantity")
+    void recordTransaction_updatesQuantityAndZeroesOnFullWithdraw() {
+        AssetRequest req = request("Cổ phiếu FPT", AssetType.STOCK, "4700000", "4500000");
+        req.setSymbol("FPT");
+        req.setQuantity(new BigDecimal("100"));
+        req.setUnitPrice(new BigDecimal("47000"));
+        AssetResponse created = service.createAsset(owner, req);
+
+        AssetResponse afterBuy = service.recordTransaction(owner, created.getId(), AssetTransactionRequest.builder()
+                .type(AssetTransactionType.DEPOSIT)
+                .amount(new BigDecimal("5000000"))
+                .quantityDelta(new BigDecimal("100"))
+                .build());
+        assertThat(afterBuy.getQuantity()).isEqualByComparingTo("200");
+        assertThat(afterBuy.getCurrentValue()).isEqualByComparingTo("9700000");
+        assertThat(afterBuy.getUnitPrice()).isEqualByComparingTo("48500");
+
+        assertThatThrownBy(() -> service.recordTransaction(owner, created.getId(), AssetTransactionRequest.builder()
+                .type(AssetTransactionType.WITHDRAW)
+                .amount(new BigDecimal("1000000"))
+                .quantityDelta(new BigDecimal("999"))
+                .build())).isInstanceOf(WealthException.class);
+
+        AssetResponse afterFullWithdraw = service.recordTransaction(owner, created.getId(), AssetTransactionRequest.builder()
+                .type(AssetTransactionType.WITHDRAW)
+                .amount(new BigDecimal("9700000"))
+                .build());
+        assertThat(afterFullWithdraw.getCurrentValue()).isEqualByComparingTo("0");
+        assertThat(afterFullWithdraw.getQuantity()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("recordTransaction REVALUE recalculates unitPrice when quantity > 0")
+    void recordTransaction_revalueUpdatesUnitPrice() {
+        AssetRequest req = request("Bitcoin", AssetType.CRYPTO, "100000000", "90000000");
+        req.setSymbol("BTC");
+        req.setQuantity(new BigDecimal("0.1"));
+        req.setUnitPrice(new BigDecimal("1000000000"));
+        AssetResponse created = service.createAsset(owner, req);
+
+        AssetResponse revalued = service.recordTransaction(owner, created.getId(), AssetTransactionRequest.builder()
+                .type(AssetTransactionType.REVALUE)
+                .amount(new BigDecimal("120000000"))
+                .build());
+
+        assertThat(revalued.getUnitPrice()).isEqualByComparingTo("1200000000");
     }
 }

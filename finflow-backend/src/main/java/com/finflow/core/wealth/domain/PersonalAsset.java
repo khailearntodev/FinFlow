@@ -39,11 +39,20 @@ public class PersonalAsset {
     @Column(name = "institution", length = 100)
     private String institution;
 
+    @Column(name = "symbol", length = 20)
+    private String symbol;
+
     @Column(name = "quantity", nullable = false, precision = 20, scale = 4)
     private BigDecimal quantity;
 
     @Column(name = "unit", length = 20)
     private String unit;
+
+    @Column(name = "unit_price", precision = 20, scale = 4)
+    private BigDecimal unitPrice;
+
+    @Column(name = "price_updated_at")
+    private ZonedDateTime priceUpdatedAt;
 
     @Column(name = "cost_basis", nullable = false, precision = 18, scale = 2)
     private BigDecimal costBasis;

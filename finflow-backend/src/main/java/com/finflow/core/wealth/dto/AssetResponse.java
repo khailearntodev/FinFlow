@@ -19,8 +19,11 @@ public class AssetResponse {
     private AssetType assetType;
     private AssetAllocationGroup allocationGroup;
     private String institution;
+    private String symbol;
     private BigDecimal quantity;
     private String unit;
+    private BigDecimal unitPrice;
+    private ZonedDateTime priceUpdatedAt;
     private BigDecimal costBasis;
     private BigDecimal currentValue;
     private BigDecimal profitLoss;

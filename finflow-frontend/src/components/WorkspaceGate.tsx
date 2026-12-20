@@ -6,14 +6,15 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  WORKSPACE_LIST,
-  WORKSPACES,
+  START_DESTINATIONS,
   clearPendingWorkspaceChoice,
   hasPendingWorkspaceChoice,
   isWorkspaceEnabled,
+  isWorkspaceId,
+  resolveDestinationHome,
   writeActiveWorkspace,
   writePreferredWorkspace,
-  type WorkspaceId,
+  type StartDestination,
 } from '@/lib/workspaces';
 import { cn } from '@/lib/utils';
 
@@ -38,13 +39,15 @@ export function WorkspaceGate() {
     }
   }, [user]);
 
-  const choose = (id: WorkspaceId) => {
+  const choose = (id: StartDestination) => {
     if (!isWorkspaceEnabled(id)) return;
-    writeActiveWorkspace(id);
+    if (isWorkspaceId(id)) {
+      writeActiveWorkspace(id);
+    }
     writePreferredWorkspace(remember ? id : null);
     clearPendingWorkspaceChoice();
     setOpen(false);
-    router.push(WORKSPACES[id].home);
+    router.push(resolveDestinationHome(id));
   };
 
   if (!mounted) return null;
@@ -78,7 +81,7 @@ export function WorkspaceGate() {
             </p>
 
             <div className="mt-5 space-y-3">
-              {WORKSPACE_LIST.map((workspace, index) => {
+              {START_DESTINATIONS.map((workspace, index) => {
                 const enabled = isWorkspaceEnabled(workspace.id);
                 return (
                   <button
