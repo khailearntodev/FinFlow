@@ -3,6 +3,15 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { userService } from '@/services/api';
+import {
+  clearPendingWorkspaceChoice,
+  isWorkspaceId,
+  markPendingWorkspaceChoice,
+  readPreferredWorkspace,
+  resolveDestinationHome,
+  writeActiveWorkspace,
+} from '@/lib/workspaces';
+import { lockWealthSession } from '@/lib/wealthPin';
 
 interface AuthContextType {
   user: any | null;
@@ -35,6 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Failed to fetch user', error);
       localStorage.removeItem('token');
       localStorage.removeItem('email');
+      clearPendingWorkspaceChoice();
       setUser(null);
     } finally {
       setLoading(false);
@@ -46,16 +56,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshUser]);
 
   const login = async (token: string, email: string) => {
+    const preferredWorkspace = readPreferredWorkspace();
+    if (!preferredWorkspace) {
+      markPendingWorkspaceChoice();
+    }
     setLoading(true);
     localStorage.setItem('token', token);
     localStorage.setItem('email', email);
     await refreshUser();
-    router.push('/dashboard');
+    if (preferredWorkspace) {
+      if (isWorkspaceId(preferredWorkspace)) {
+        writeActiveWorkspace(preferredWorkspace);
+      }
+      router.push(resolveDestinationHome(preferredWorkspace));
+    } else {
+      router.push('/overview');
+    }
   };
 
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('email');
+    clearPendingWorkspaceChoice();
+    lockWealthSession();
     setUser(null);
     router.push('/login');
   };

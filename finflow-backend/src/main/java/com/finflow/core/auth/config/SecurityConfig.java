@@ -26,6 +26,7 @@ public class SecurityConfig {
                     
                     java.util.List<String> allowedOrigins = new java.util.ArrayList<>();
                     allowedOrigins.add("http://localhost:3000");
+                    allowedOrigins.add("http://localhost:8386");
                     allowedOrigins.add("https://fin-flow-seven-phi.vercel.app");
                     
                     String envOrigins = System.getenv("ALLOWED_ORIGINS");

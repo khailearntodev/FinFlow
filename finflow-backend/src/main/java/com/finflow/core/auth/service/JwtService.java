@@ -29,4 +29,17 @@ public class JwtService {
                 .signWith(getSigningKey())
                 .compact();
     }
+
+    /**
+     * Xác thực chữ ký + hạn dùng của token và trả về email (subject).
+     * Ném JwtException / IllegalArgumentException nếu token sai, hỏng hoặc hết hạn.
+     */
+    public String extractEmail(String token) {
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
+                .getSubject();
+    }
 }

@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
+import { readPreferredWorkspace, resolveDestinationHome } from '@/lib/workspaces';
 
 export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
@@ -15,7 +16,8 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
       if (!user && pathname !== '/login' && pathname !== '/register') {
         router.push('/login');
       } else if (user && (pathname === '/login' || pathname === '/register')) {
-        router.push('/dashboard');
+        const target = readPreferredWorkspace() ?? 'overview';
+        router.push(resolveDestinationHome(target));
       }
     }
   }, [user, loading, router, pathname]);

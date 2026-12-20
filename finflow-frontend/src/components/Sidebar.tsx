@@ -1,45 +1,63 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
-import {
-  LayoutDashboard,
-  Receipt,
-  Users,
-  CreditCard,
-  LogOut,
-  History,
-  Menu,
-  X,
-} from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { LogOut, Menu, X, Lock, Compass } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import {
+  WORKSPACES,
+  WORKSPACE_LIST,
+  isWorkspaceEnabled,
+  readActiveWorkspace,
+  resolveWorkspaceFromPath,
+  writeActiveWorkspace,
+  type WorkspaceId,
+} from '@/lib/workspaces';
 import { Logo } from './Logo';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { useState } from 'react';
 
 export const Sidebar = () => {
   const pathname = usePathname();
+  const router = useRouter();
   const { logout, user } = useAuth();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('family');
 
-  const menuItems = [
-    { name: 'Tổng quan', icon: LayoutDashboard, href: '/dashboard' },
-    { name: 'Chi tiêu', icon: Receipt, href: '/expenses' },
-    { name: 'Gia đình', icon: Users, href: '/family' },
-    { name: 'Thanh toán', icon: CreditCard, href: '/settlement' },
-    { name: 'Lịch sử', icon: History, href: '/audit' },
-  ];
+  useEffect(() => {
+    const resolved = resolveWorkspaceFromPath(pathname);
+    if (resolved && isWorkspaceEnabled(resolved)) {
+      setActiveWorkspace(resolved);
+      writeActiveWorkspace(resolved);
+    } else {
+      setActiveWorkspace(readActiveWorkspace());
+    }
+  }, [pathname]);
 
-  const roleLabel = user?.role === 'HEAD' ? 'Chủ hộ' : 'Thành viên';
+  const currentWorkspace = WORKSPACES[activeWorkspace];
+  const menuItems = currentWorkspace.menu;
+  const roleLabel = !user?.family
+    ? 'Cá nhân'
+    : user.role === 'HEAD'
+      ? 'Chủ hộ'
+      : 'Thành viên';
+
+  const handleSwitchWorkspace = (id: WorkspaceId) => {
+    if (!isWorkspaceEnabled(id)) return;
+    setActiveWorkspace(id);
+    writeActiveWorkspace(id);
+    setIsOpen(false);
+    router.push(WORKSPACES[id].home);
+  };
 
   return (
     <>
       {/* Mobile Header Bar */}
       <div className="lg:hidden fixed top-0 inset-x-0 z-[310] h-16 bg-surface border-b border-rule px-4 flex items-center justify-between">
-        <Link href="/dashboard" onClick={() => setIsOpen(false)} className="flex items-center shrink-0">
+        <Link href="/overview" onClick={() => setIsOpen(false)} className="flex items-center shrink-0">
           <Logo className="h-9 w-[132px]" />
         </Link>
         <button
@@ -77,23 +95,87 @@ export const Sidebar = () => {
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="px-6 py-6 border-b border-rule">
-          <Link href="/dashboard" className="block" onClick={() => setIsOpen(false)}>
+        <div className="px-5 py-5 border-b border-rule space-y-3">
+          <Link href="/overview" className="block" onClick={() => setIsOpen(false)}>
             <Logo />
           </Link>
-          {user?.family?.name && (
-            <p className="mt-2.5 text-xs font-medium text-muted truncate">
+
+          <Link
+            href="/overview"
+            onClick={() => setIsOpen(false)}
+            aria-current={pathname === '/overview' ? 'page' : undefined}
+            className={cn(
+              'flex min-h-[40px] items-center gap-2.5 rounded-input px-3 text-sm font-semibold transition-colors',
+              pathname === '/overview'
+                ? 'bg-accent text-accent-ink'
+                : 'bg-surface/80 border border-rule text-ink hover:bg-surface'
+            )}
+          >
+            <Compass
+              className={cn('h-4 w-4 shrink-0', pathname === '/overview' ? 'text-accent-ink' : 'text-accent')}
+              aria-hidden="true"
+            />
+            <span className="truncate">Tổng quan hệ thống</span>
+          </Link>
+
+          {/* Workspace Switcher */}
+          <div
+            role="group"
+            aria-label="Chuyển không gian làm việc"
+            className="grid grid-cols-2 gap-1 rounded-input bg-paper-3/80 p-1"
+          >
+            {WORKSPACE_LIST.map((workspace) => {
+              const enabled = isWorkspaceEnabled(workspace.id);
+              const selected = enabled && workspace.id === activeWorkspace;
+              return (
+                <button
+                  key={workspace.id}
+                  type="button"
+                  disabled={!enabled}
+                  title={enabled ? workspace.name : `${workspace.name} (Sắp ra mắt)`}
+                  onClick={() => handleSwitchWorkspace(workspace.id)}
+                  aria-pressed={selected}
+                  className={cn(
+                    'flex min-h-[36px] items-center justify-center gap-1.5 rounded-input px-2 text-xs font-semibold transition-colors',
+                    !enabled
+                      ? 'cursor-not-allowed text-muted opacity-55'
+                      : selected
+                        ? 'bg-surface text-ink shadow-card'
+                        : 'text-ink-2 hover:text-ink'
+                  )}
+                >
+                  {enabled ? (
+                    <workspace.icon className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-3 w-3 shrink-0 text-muted" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{workspace.shortName}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeWorkspace === 'family' && user?.family?.name && (
+            <p className="text-xs font-medium text-muted truncate">
               {user.family.name}
+            </p>
+          )}
+          {activeWorkspace === 'wealth' && (
+            <p className="text-xs font-medium text-muted truncate">
+              Không gian tài sản riêng
             </p>
           )}
         </div>
 
         <nav aria-label="Điều hướng chính" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {menuItems.map((item) => {
-            const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const isExactRoot = item.href === '/wealth' || item.href === '/dashboard';
+            const isActive = isExactRoot
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
-                key={item.name}
+                key={item.href}
                 href={item.href}
                 onClick={() => setIsOpen(false)}
                 aria-current={isActive ? 'page' : undefined}
@@ -106,7 +188,7 @@ export const Sidebar = () => {
               >
                 {isActive && (
                   <motion.span
-                    layoutId="sidebar-active-pill"
+                    layoutId={`sidebar-active-pill-${activeWorkspace}`}
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
                     className="absolute inset-0 rounded-input bg-accent"
                     aria-hidden="true"

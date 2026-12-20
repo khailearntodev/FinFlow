@@ -10,6 +10,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Set environment variables for build time if needed
+ARG NEXT_PUBLIC_ENABLE_WEALTH=false
+ENV NEXT_PUBLIC_ENABLE_WEALTH=$NEXT_PUBLIC_ENABLE_WEALTH
 ENV NEXT_TELEMETRY_DISABLED 1
 RUN npm run build
 
