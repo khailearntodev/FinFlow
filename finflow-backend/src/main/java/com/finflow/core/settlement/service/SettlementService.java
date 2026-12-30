@@ -126,11 +126,12 @@ public class SettlementService {
             BigDecimal netAmount = owedMap.get(memberId).subtract(paidMap.get(memberId));
             totalVerification = totalVerification.add(netAmount);
 
+            boolean isZeroBalance = netAmount.compareTo(BigDecimal.ZERO) == 0;
             SettlementBill bill = SettlementBill.builder()
                     .settlement(settlement)
                     .userId(memberId)
                     .amount(netAmount)
-                    .status(SettlementBillStatusEnum.PENDING)
+                    .status(isZeroBalance ? SettlementBillStatusEnum.COMPLETED : SettlementBillStatusEnum.PENDING)
                     .build();
 
             billsToSave.add(bill);
@@ -141,6 +142,12 @@ public class SettlementService {
         }
 
         settlementBillRepository.saveAll(billsToSave);
+        boolean allCompleted = !billsToSave.isEmpty() && billsToSave.stream()
+                .allMatch(b -> b.getStatus() == SettlementBillStatusEnum.COMPLETED);
+        if (allCompleted) {
+            settlement.setStatus(SettlementStatusEnum.COMPLETED);
+            settlementRepository.save(settlement);
+        }
         for (Expense expense : pendingExpenses) {
             expense.setStatus(ExpenseStatus.SETTLED);
             expense.setSettlementId(settlement.getId());
@@ -182,6 +189,7 @@ public class SettlementService {
 
             String amountInfo;
             String qrHtml = "";
+            String actionNote;
             if (memberBill.getAmount().compareTo(BigDecimal.ZERO) > 0) {
                 amountInfo = "<p>Bạn cần thanh toán: <b style=\"color:#b42318;\">" + String.format("%,.0f", memberBill.getAmount()) + " VND</b></p>";
                 String memo = VietQrBuilder.buildTransferContent(settlement.getMonth(), settlement.getYear(), member.getFullName(), false);
@@ -191,10 +199,13 @@ public class SettlementService {
                 if (emailQrUrl != null) {
                     qrHtml = buildEmailQrBlockHtml(emailQrUrl, head, memo);
                 }
+                actionNote = "<p>Vui lòng mở FinFlow để xem bảng kê chi tiết và nộp minh chứng thanh toán.</p>";
             } else if (memberBill.getAmount().compareTo(BigDecimal.ZERO) < 0) {
                 amountInfo = "<p>Bạn sẽ nhận lại: <b style=\"color:#1b7352;\">" + String.format("%,.0f", memberBill.getAmount().abs()) + " VND</b></p>";
+                actionNote = "<p>Vui lòng mở FinFlow để xem bảng kê chi tiết kỳ này.</p>";
             } else {
-                amountInfo = "<p>Bạn đã hoàn tất công nợ kỳ này (0 VND).</p>";
+                amountInfo = "<p>Kỳ này bạn đã cân bằng công nợ (<b>0 VND</b>), không cần thao tác thêm.</p>";
+                actionNote = "";
             }
 
             String body = String.format(
@@ -204,7 +215,7 @@ public class SettlementService {
                             "<p>Chủ hộ đã tạo kỳ chốt sổ cho tháng <b>%d/%d</b>.</p>" +
                             "%s" +
                             "%s" +
-                            "<p>Vui lòng mở FinFlow để xem bảng kê chi tiết và nộp minh chứng thanh toán nếu cần.</p>" +
+                            "%s" +
                             "%s" +
                             "<hr/><p style=\"font-size:12px;color:#6c7f78;\"><i>Đây là email tự động từ hệ thống FinFlow.</i></p>" +
                             "</body></html>",
@@ -213,6 +224,7 @@ public class SettlementService {
                     settlement.getYear(),
                     amountInfo,
                     qrHtml,
+                    actionNote,
                     ctaHtml
             );
 
@@ -300,7 +312,7 @@ public class SettlementService {
             throw new SettlementException("Hóa đơn này duyệt ok ròi, khỏi bấm nữa nha!");
         }
 
-        if (bill.getStatus() == SettlementBillStatusEnum.PENDING && bill.getAmount().compareTo(BigDecimal.ZERO) >= 0) {
+        if (bill.getStatus() == SettlementBillStatusEnum.PENDING && bill.getAmount().compareTo(BigDecimal.ZERO) > 0) {
             if (!bill.getUserId().equals(head.getId())) {
                 throw new SettlementException("Khoan nha, người ta chưa nộp biên lai chuyển khoản á!");
             }
@@ -456,7 +468,9 @@ public class SettlementService {
         }
 
         boolean hasPayments = settlement.getSettlementBills().stream()
-                .anyMatch(b -> b.getStatus() != SettlementBillStatusEnum.PENDING);
+                .anyMatch(b -> b.getAmount() != null
+                        && b.getAmount().compareTo(BigDecimal.ZERO) != 0
+                        && b.getStatus() != SettlementBillStatusEnum.PENDING);
 
         if (hasPayments) {
             throw new SettlementException("Có người đóng tiền ròi, hong hủy kỳ chốt sổ này được nữa nha!");
@@ -480,6 +494,10 @@ public class SettlementService {
 
         if (head.getRole() != RoleEnum.HEAD || !head.getFamily().getId().equals(bill.getSettlement().getFamilyId())) {
             throw new SettlementException("Chỉ Chủ hộ mới được bấm nhắc nợ nha!");
+        }
+
+        if (bill.getAmount() == null || bill.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new SettlementException("Hóa đơn này không cần đóng tiền đâu, khỏi nhắc nha!");
         }
 
         if (bill.getStatus() != SettlementBillStatusEnum.PENDING) {

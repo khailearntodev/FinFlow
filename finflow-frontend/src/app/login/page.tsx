@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { authService, getErrorMessage } from '@/services/api';
 import Link from 'next/link';
@@ -13,9 +13,19 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('expired') === '1') {
+        setSessionExpired(true);
+      }
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +119,14 @@ export default function LoginPage() {
             </header>
 
             <form onSubmit={handleSubmit} className="space-y-5">
+              {sessionExpired && !error && (
+                <div
+                  role="status"
+                  className="rounded-input bg-warning-soft border border-warning/30 px-4 py-3 text-sm text-warning-ink font-medium"
+                >
+                  Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại để tiếp tục.
+                </div>
+              )}
               {error && (
                 <div
                   role="alert"
