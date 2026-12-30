@@ -17,6 +17,34 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let isRedirectingToLogin = false;
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const requestUrl: string = error?.config?.url ?? '';
+    const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+
+    if (status === 401 && !isAuthEndpoint && typeof window !== 'undefined') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      try {
+        sessionStorage.removeItem('finflow.wealth.unlockedAt');
+      } catch {
+        // Ignore storage restrictions
+      }
+      const pathname = window.location.pathname;
+      if (!isRedirectingToLogin && pathname !== '/login' && pathname !== '/register') {
+        isRedirectingToLogin = true;
+        window.location.replace('/login?expired=1');
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export const authService = {
   login: (data: any) => api.post('/auth/login', data),
   register: (data: any) => api.post('/auth/register', data),

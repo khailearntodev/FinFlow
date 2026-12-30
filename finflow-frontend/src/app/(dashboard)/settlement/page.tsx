@@ -388,9 +388,11 @@ const BillCard = ({ bill, isHead, onUpdate, onOpenQr, onOpenBreakdown }: any) =>
   const { user } = useAuth();
   const { showToast } = useToast();
   const [uploading, setUploading] = useState(false);
+  const amountValue = Number(bill.amount) || 0;
   const isMyBill = bill.userEmail === user.email;
-  const isDebtor = bill.amount > 0;
-  const isCreditor = bill.amount < 0;
+  const isDebtor = amountValue > 0;
+  const isCreditor = amountValue < 0;
+  const isZero = amountValue === 0;
 
   const [confirming, setConfirming] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -502,16 +504,16 @@ const BillCard = ({ bill, isHead, onUpdate, onOpenQr, onOpenBreakdown }: any) =>
           <p
             className={cn(
               'mt-1.5 font-display text-2xl font-bold num',
-              isDebtor ? 'text-error' : 'text-success'
+              isDebtor ? 'text-error' : isCreditor ? 'text-success' : 'text-ink'
             )}
           >
             {isDebtor ? '+' : ''}
-            {formatCurrency(bill.amount)}
+            {formatCurrency(amountValue)}
           </p>
           <p
             className={cn(
               'mt-1.5 text-xs font-medium flex items-center gap-1.5',
-              isDebtor ? 'text-error-ink' : 'text-success-ink'
+              isDebtor ? 'text-error-ink' : isCreditor ? 'text-success-ink' : 'text-muted'
             )}
           >
             {isDebtor ? (
@@ -519,10 +521,15 @@ const BillCard = ({ bill, isHead, onUpdate, onOpenQr, onOpenBreakdown }: any) =>
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Cần đóng về quỹ (cho Chủ hộ)</span>
               </>
-            ) : (
+            ) : isCreditor ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Nhận lại từ quỹ (từ Chủ hộ)</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+                <span>Đã cân bằng công nợ (0 ₫), không cần thao tác thêm</span>
               </>
             )}
           </p>
@@ -598,7 +605,7 @@ const BillCard = ({ bill, isHead, onUpdate, onOpenQr, onOpenBreakdown }: any) =>
           </p>
         )}
 
-        {isHead && bill.status !== 'COMPLETED' && (
+        {isHead && !isZero && bill.status !== 'COMPLETED' && (
           <div className="space-y-2.5">
             {!isMyBill && isDebtor && bill.status === 'WAITING_FOR_CONFIRMATION' && (
               <button

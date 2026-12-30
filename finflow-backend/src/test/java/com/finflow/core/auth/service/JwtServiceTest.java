@@ -81,4 +81,29 @@ class JwtServiceTest {
 
         assertThatThrownBy(() -> jwtService.extractEmail(expired)).isInstanceOf(ExpiredJwtException.class);
     }
+
+    @Test
+    @DisplayName("generateToken defaults to 90-day expiration and honors custom expirationDays without int overflow")
+    void generateToken_uses90DayDefaultAndCustomDays() {
+        String defaultToken = jwtService.generateToken(sampleUser());
+        var defaultClaims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(SECRET.getBytes()))
+                .build()
+                .parseSignedClaims(defaultToken)
+                .getPayload();
+        long defaultDiffDays = (defaultClaims.getExpiration().getTime() - defaultClaims.getIssuedAt().getTime())
+                / (24L * 60L * 60L * 1000L);
+        assertThat(defaultDiffDays).isEqualTo(90L);
+
+        ReflectionTestUtils.setField(jwtService, "expirationDays", 30L);
+        String customToken = jwtService.generateToken(sampleUser());
+        var customClaims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(SECRET.getBytes()))
+                .build()
+                .parseSignedClaims(customToken)
+                .getPayload();
+        long customDiffDays = (customClaims.getExpiration().getTime() - customClaims.getIssuedAt().getTime())
+                / (24L * 60L * 60L * 1000L);
+        assertThat(customDiffDays).isEqualTo(30L);
+    }
 }

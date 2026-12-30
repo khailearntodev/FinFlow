@@ -15,17 +15,22 @@ public class JwtService {
     @Value("${jwt.secret}")
     private String secretKet;
 
+    @Value("${jwt.expiration-days:90}")
+    private long expirationDays = 90L;
+
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(secretKet.getBytes());
     }
 
     public String generateToken(User user) {
+        long now = System.currentTimeMillis();
+        long expirationMs = Math.max(1L, expirationDays) * 24L * 60L * 60L * 1000L;
         return Jwts.builder()
                 .subject(user.getEmail())
                 .claim("fullName", user.getFullName())
                 .claim("role", user.getRole().name())
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 24))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + expirationMs))
                 .signWith(getSigningKey())
                 .compact();
     }
